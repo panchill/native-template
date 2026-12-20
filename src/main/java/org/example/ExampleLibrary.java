@@ -12,4 +12,7 @@ public interface ExampleLibrary {
 
     @NativeName("read_value")
     int readValue();
+
+    @NativeName("ascii_length")
+    long length(String text);
 }

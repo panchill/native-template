@@ -9,6 +9,7 @@ import java.lang.foreign.MemorySegment;
 import java.lang.invoke.MethodHandle;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.lang.foreign.Arena;
 
 final class NativeInvocationHandler implements InvocationHandler {
 
@@ -25,10 +26,25 @@ final class NativeInvocationHandler implements InvocationHandler {
         if (method.getDeclaringClass() == Object.class) {
             return handleObjectMethod(proxy, method, args);
         }
-
         MethodHandle handle = cache.computeIfAbsent(method, this::createMethodHandle);
         Object[] arguments = args == null ? new Object[0] : args;
-        return handle.invokeWithArguments(arguments);
+        try (Arena arena = Arena.ofConfined()) {
+            Object[] nativeArguments = convertArguments(method, arguments, arena);
+            return handle.invokeWithArguments(nativeArguments);
+        }
+    }
+
+    private Object[] convertArguments(Method method, Object[] args, Arena arena) {
+        Class<?>[] parameterTypes = method.getParameterTypes();
+        Object[] nativeArguments = args.clone();
+        for (int i = 0; i < parameterTypes.length; i++) {
+            if (parameterTypes[i] == String.class) {
+                nativeArguments[i] = NativeStringConverter.toNativeString(
+                        (String) args[i], arena
+                );
+            }
+        }
+        return nativeArguments;
     }
 
     private Object handleObjectMethod(Object proxy, Method method, Object[] args) {
